@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista da Ceia de Natal</title>
+<style>
+:root{--green:#174c38;--red:#a63232;--gold:#c39a50;--cream:#fffaf1}
+*{box-sizing:border-box}body{margin:0;background:#f4f1e8;color:#24352e;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:auto;padding:22px 16px 50px}.hero{background:linear-gradient(135deg,#174c38,#226247);color:#fff;border-radius:22px;padding:28px 22px;text-align:center;box-shadow:0 8px 25px #0001}
+h1{margin:0;font-size:clamp(1.6rem,5vw,2.2rem)}.hero p{margin:10px 0 0;color:#e7f1e9}
+.panel{background:#fff;border-radius:18px;padding:18px;margin-top:18px;box-shadow:0 3px 16px #0000000b}
+label{font-size:.9rem;font-weight:650;display:block;margin:8px 0 5px}input,select{width:100%;padding:12px;border:1px solid #d7ddd8;border-radius:11px;font:inherit;background:#fff}
+button{border:0;border-radius:11px;padding:12px 15px;font:inherit;font-weight:650;cursor:pointer}.primary{background:var(--green);color:white;width:100%;margin-top:12px}.muted{background:#edf1ed;color:#244235}.delete{background:#f8e7e7;color:#8d2929;padding:8px 10px}
+.item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 2px;border-bottom:1px solid #eee}.item:last-child{border-bottom:0}.item-main{min-width:0}.food{font-weight:700;overflow-wrap:anywhere}.who{font-size:.9rem;color:#66766c}.tag{font-size:.75rem;color:#68766d;background:#edf3ee;padding:3px 8px;border-radius:20px;display:inline-block;margin-top:4px}
+.actions{display:flex;gap:7px;flex-shrink:0}.empty{color:#66766c;text-align:center;padding:22px}.status{font-size:.9rem;color:#617167;margin-top:10px;text-align:center}.hint{font-size:.85rem;color:#6c776f}.hidden{display:none!important}
+</style>
+</head>
+<body><main>
+<header class="hero"><h1>🎄 Lista da Ceia 🎄</h1><p>Vamos organizar o que cada pessoa vai levar!</p></header>
+<section class="panel">
+<h2 id="formTitle">Adicionar à lista</h2>
+<label for="food">O que você vai levar?</label><input id="food" placeholder="Ex.: farofa, pavê, refrigerante">
+<label for="person">Seu nome</label><input id="person" placeholder="Quem está levando?">
+<label for="category">Categoria</label><select id="category"><option>Comida</option><option>Entrada</option><option>Acompanhamento</option><option>Sobremesa</option><option>Bebida</option><option>Outro</option></select>
+<button class="primary" id="save">Adicionar item</button><button class="muted hidden" id="cancel" style="width:100%;margin-top:8px">Cancelar edição</button>
+<p class="hint">Você pode editar ou remover itens depois. A lista é compartilhada e atualiza para todos.</p>
+</section>
+<section class="panel"><h2>🎅 O que já temos</h2><div id="list"></div><div class="status" id="status">Conectando…</div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* SETUP: substitua os dois valores abaixo pelos dados do seu projeto Supabase. */
+const SUPABASE_URL="https://tjyolhkbkiznhxuiicuv.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_m7qQ6jd4KB4oZkngVEMkgQ_0nLg2mOi";
+const ROOM="natal-2026";
+let sb=null, editing=null, rows=[];
+const $=id=>document.getElementById(id);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function render(){
+ const el=$("list"); if(!rows.length){el.innerHTML='<div class="empty">Ainda não há itens. Seja o primeiro! 🎁</div>';return}
+ const cats=["Entrada","Comida","Acompanhamento","Sobremesa","Bebida","Outro"];
+ rows.sort((a,b)=>cats.indexOf(a.category)-cats.indexOf(b.category)||a.food.localeCompare(b.food,'pt-BR'));
+ el.innerHTML=rows.map(r=>`<div class="item"><div class="item-main"><div class="food">${esc(r.food)}</div><div class="who">👤 ${esc(r.person)}</div><span class="tag">${esc(r.category)}</span></div><div class="actions"><button class="muted" data-edit="${r.id}">Editar</button><button class="delete" data-del="${r.id}">Excluir</button></div></div>`).join('');
+ el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(b.dataset.edit));el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>remove(b.dataset.del));
+}
+async function refresh(){if(!sb)return;const {data,error}=await sb.from('items').select('*').eq('room',ROOM).order('created_at');if(error){$("status").textContent="Erro ao carregar: "+error.message;return}rows=data||[];render();$("status").textContent="Lista compartilhada • atualização automática habilitada"}
+function reset(){editing=null;$("food").value="";$("person").value="";$("category").value="Comida";$("formTitle").textContent="Adicionar à lista";$("save").textContent="Adicionar item";$("cancel").classList.add("hidden")}
+async function edit(id){const r=rows.find(x=>x.id===id);if(!r)return;editing=id;$("food").value=r.food;$("person").value=r.person;$("category").value=r.category;$("formTitle").textContent="Editar item";$("save").textContent="Salvar alterações";$("cancel").classList.remove("hidden");window.scrollTo({top:0,behavior:"smooth"})}
+async function remove(id){if(!confirm("Remover este item da lista?"))return;const {error}=await sb.from('items').delete().eq('id',id).eq('room',ROOM);if(error)alert("Não foi possível excluir: "+error.message);else refresh()}
+$("cancel").onclick=reset;
+$("save").onclick=async()=>{const food=$("food").value.trim(),person=$("person").value.trim(),category=$("category").value;if(!food||!person){alert("Preencha o item e seu nome.");return}
+$("save").disabled=true;let result;
+if(editing)result=await sb.from('items').update({food,person,category}).eq('id',editing).eq('room',ROOM);
+else result=await sb.from('items').insert({food,person,category,room:ROOM});
+$("save").disabled=false;if(result.error){alert("Erro: "+result.error.message);return}reset();refresh()};
+if(SUPABASE_URL.startsWith("http")&&!SUPABASE_ANON_KEY.startsWith("COLE")){sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);refresh();sb.channel('list-updates').on('postgres_changes',{event:'*',schema:'public',table:'items',filter:`room=eq.${ROOM}`},refresh).subscribe();}
+else $("status").textContent="Configuração pendente: conecte o Supabase para compartilhar a lista.";
+</script></body></html>
